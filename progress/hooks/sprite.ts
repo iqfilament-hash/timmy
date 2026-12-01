@@ -1,7 +1,7 @@
 // Timmy the Orange: a 16×16 PICO-8 style sprite, drawn with the PICO-8 palette and shown as 16×8 half-block cells.
 // A round, outlined, shaded orange with a stem and a leaf, stick limbs and a face. Calm: about one frame a second.
 
-export type Pose = 'working' | 'done' | 'idle'
+export type Pose = 'working' | 'done' | 'idle' | 'worried' | 'cheer'
 
 // PICO-8's sixteen colours, by their index.
 export const PICO = [
@@ -9,8 +9,8 @@ export const PICO = [
   0xff004d, 0xffa300, 0xffec27, 0x00e436, 0x29adff, 0x83769c, 0xff77a8, 0xffccaa,
 ]
 const T = -1 // transparent
-const K = 0, LINE = 2, DGREEN = 3, BROWN = 4, DGREY = 5, LGREY = 6, WHITE = 7, ORANGE = 9, YELLOW = 10, GREEN = 11
-const LAV = 13, PINK = 14
+const K = 0, LINE = 2, DGREEN = 3, BROWN = 4, DGREY = 5, LGREY = 6, WHITE = 7, RED = 8, ORANGE = 9, YELLOW = 10, GREEN = 11
+const BLUE = 12, LAV = 13, PINK = 14
 
 type Grid = number[][]
 const blank = (): Grid => Array.from({ length: 16 }, () => Array<number>(16).fill(T))
@@ -20,7 +20,7 @@ function px(g: Grid, x: number, y: number, c: number) {
 const at = (g: Grid, x: number, y: number) => (x >= 0 && x < 16 && y >= 0 && y < 16 ? g[y]![x]! : T)
 
 type Eyes = 'open' | 'left' | 'right' | 'blink' | 'happy' | 'closed'
-type Mouth = 'smile' | 'open' | 'flat'
+type Mouth = 'smile' | 'open' | 'flat' | 'wobbly'
 type Leaf = 'up' | 'side' | 'droop'
 
 // The orange, 12×12 with its outline: o peel, y lit peel, w shine, b shade, O outline.
@@ -64,7 +64,12 @@ function orange(g: Grid, y0: number, eyes: Eyes, mouth: Mouth, leaf: Leaf) {
   px(g, 3, ey + 2, PINK) // cheeks
   px(g, 12, ey + 2, PINK)
   const my = y0 + 6
-  if (mouth === 'flat') {
+  if (mouth === 'wobbly') {
+    px(g, 6, my + 1, LINE) // a nervous ~
+    px(g, 7, my, LINE)
+    px(g, 8, my + 1, LINE)
+    px(g, 9, my, LINE)
+  } else if (mouth === 'flat') {
     px(g, 7, my + 1, LINE)
     px(g, 8, my + 1, LINE)
   } else if (mouth === 'open') {
@@ -127,6 +132,40 @@ export function frame(pose: Pose, n: number): Grid {
     if (n % 4 < 2) px(g, 14, 1, YELLOW)
     return g
   }
+  if (pose === 'worried') {
+    // standing, arms down, brows up, a nervous mouth and a bead of sweat that slides down
+    orange(g, 3, n % 6 === 5 ? 'blink' : 'open', 'wobbly', 'droop')
+    px(g, 4, 6, LINE) // brows tilted up in the middle
+    px(g, 5, 5, LINE)
+    px(g, 10, 5, LINE)
+    px(g, 11, 6, LINE)
+    px(g, 1, 10, LINE) // arms hanging
+    px(g, 1, 11, LINE)
+    px(g, 14, 10, LINE)
+    px(g, 14, 11, LINE)
+    for (const [x, y] of [[5, 15], [10, 15], [4, 15], [11, 15]]) px(g, x!, y!, LINE)
+    const drop = 4 + (n % 3)
+    px(g, 14, drop, BLUE)
+    if (drop > 4) px(g, 14, drop - 1, WHITE)
+    return g
+  }
+  if (pose === 'cheer') {
+    // jumping for joy, arms up, mouth open, confetti twinkling around him
+    const up = n % 2 === 0
+    orange(g, up ? 2 : 4, 'happy', 'open', up ? 'up' : 'side')
+    const ay = up ? 4 : 6
+    px(g, 1, ay + 1, LINE)
+    px(g, 0, ay, LINE)
+    px(g, 14, ay + 1, LINE)
+    px(g, 15, ay, LINE)
+    if (!up) for (const [x, y] of [[5, 15], [10, 15], [4, 15], [11, 15]]) px(g, x!, y!, LINE)
+    const COLORS = [RED, YELLOW, GREEN, BLUE, PINK, LAV]
+    const SPOTS = [[0, 1], [15, 2], [1, 14], [14, 13], [3, 0], [12, 0], [0, 9], [15, 9]]
+    SPOTS.forEach(([x, y], i) => {
+      if ((i + n) % 3 !== 0 && at(g, x!, y!) === T) px(g, x!, y!, COLORS[(i + n) % COLORS.length]!)
+    })
+    return g
+  }
   // idle: asleep, sitting, the leaf drooping, a small Z beside him
   orange(g, 3, 'closed', 'flat', 'droop')
   for (const x of [3, 4, 11, 12]) px(g, x, 15, LINE) // feet out in front
@@ -168,4 +207,22 @@ export function cells(g: Grid): string {
     }
   }
   return base64(new Uint8Array(words.buffer))
+}
+
+const hex = (c: number) => '#' + PICO[c]!.toString(16).padStart(6, '0')
+
+/** The same pixels as an SVG, for surfaces that draw Svg instead of Raster (desktop, editor, phone). */
+export function svg(g: Grid, size = 64): string {
+  const rects: string[] = []
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const c = g[y]![x]!
+      // merge runs of the same colour along the row to keep the markup small
+      if (c === T || (x > 0 && g[y]![x - 1] === c)) continue
+      let w = 1
+      while (x + w < 16 && g[y]![x + w] === c) w++
+      rects.push(`<rect x="${x}" y="${y}" width="${w}" height="1" fill="${hex(c)}"/>`)
+    }
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="${size}" height="${size}" shape-rendering="crispEdges">${rects.join('')}</svg>`
 }

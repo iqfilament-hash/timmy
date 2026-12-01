@@ -1,13 +1,21 @@
 # Timmy the Orange
 
-A Claude Code mod: a **Progress** pane beside the chat, kept company by Timmy, a little PICO-8 style orange who works at his laptop while Claude works, cheers when it's done and naps while it waits.
+A Claude Code mod: a **Progress** pane beside the chat, kept company by Timmy, a little PICO-8 style orange who works at his laptop while Claude works, cheers when it's done, frets when something breaks, jumps for joy when a milestone is finished and naps while it waits.
 
 The pane shows:
 
 - **Overview**: project version (`package.json`), git branch, unpushed commits, changed files, the latest GitHub Actions run, recent commits, and a bar per milestone read from `CHECKLIST.md`
-- **Report**: every checklist item, done (`- [x]`), partly done (`- [~]`) or missing (`- [ ]`)
+- **Report**: every checklist item, done (`- [x]`), partly done (`- [~]`) or missing (`- [ ]`). Press an item to step it ✗ → ◐ → ✓
 - **To-do**: the `## To-do (owner)` section of `CHECKLIST.md`. Add, tick or remove tasks right in the pane
-- **Usage limits**: 5-hour and weekly usage with time until reset
+- **Usage limits**: context window fill, 5-hour and weekly usage with time until reset
+
+Timmy's moods:
+
+- **Working** at his laptop while Claude works, with what it's doing, a timer and how many helper agents are running
+- **Done** when Claude answers; after 3 minutes with no reply he dozes off
+- **Worried** when a turn errors out or the latest deploy fails
+- **Celebrating** for 20 seconds when a milestone's last box gets ticked
+- Turns longer than 2 minutes end with a desktop notification, so you can step away
 
 ## Install
 
@@ -16,7 +24,7 @@ The pane shows:
 /plugin install progress@onion-mods
 ```
 
-The pane opens by itself in any project that has a `CHECKLIST.md`; otherwise type `/progress`.
+The pane opens by itself in any project that has a `CHECKLIST.md`; otherwise type `/progress`, or `/progress init` to start one.
 
 ## CHECKLIST.md
 

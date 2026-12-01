@@ -15,11 +15,12 @@ export type Snapshot = {
   deploy: string
   checkedAt: number
 }
-export type Mood = 'idle' | 'working' | 'done'
+export type Mood = 'idle' | 'working' | 'done' | 'worried' | 'cheer'
 export type Mascot = { mood: Mood; activity: string; since: number }
 export type Tick = { n: number; secs: number }
 export type View = 'overview' | 'report' | 'todo'
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
+export type Context = { percent?: number; tokens?: number; window: number }
 
 declare module 'claude-code' {
   interface PluginState {
@@ -30,6 +31,8 @@ declare module 'claude-code' {
       view: Shaped<View>
       note: Shaped<string>
       limits: Shaped<Limit[]>
+      context: Shaped<Context | null>
+      helpers: Shaped<number>
     }
   }
 }

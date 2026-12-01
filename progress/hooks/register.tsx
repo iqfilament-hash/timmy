@@ -1,8 +1,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Commit, Item, ItemState, Limit, Mascot, Milestone, Snapshot, Tick, View } from '../types'
-import { cells, frame, type Pose } from './sprite'
+import type { Commit, Context, Item, ItemState, Limit, Mascot, Milestone, Mood, Snapshot, Tick, View } from '../types'
+import { cells, frame, svg, type Pose } from './sprite'
 
 const PANE = 'progress'
 const CHECKLIST = 'CHECKLIST.md'
@@ -18,6 +18,14 @@ const tick = atom({ plugin: 'progress', key: 'tick' } as const, { n: 0, secs: 0 
 const view = atom({ plugin: 'progress', key: 'view' } as const, 'overview' as View, { shape: 'view-1' })
 const note = atom({ plugin: 'progress', key: 'note' } as const, '', { shape: 'note-1' })
 const limits = atom({ plugin: 'progress', key: 'limits' } as const, [] as Limit[], { shape: 'limits-1' })
+const context = atom({ plugin: 'progress', key: 'context' } as const, null as Context | null, { shape: 'context-1' })
+const helpers = atom({ plugin: 'progress', key: 'helpers' } as const, 0, { shape: 'helpers-1' })
+
+/** After a turn Timmy celebrates for a bit, then naps once you've been away a while. */
+const NAP_AFTER = 3 * 60_000
+const CHEER_FOR = 20_000
+/** Turns longer than this end with a notification, so you can step away. */
+const NOTIFY_AFTER = 2 * 60_000
 
 const CLAUDE = '#D97757'
 const SPARK = ['·', '✢', '✳', '✶', '✻', '✽', '✻', '✶', '✳', '✢']
@@ -42,7 +50,29 @@ let n = 0
 let pose: Pose = 'idle'
 let since = 0
 
-const poseOf = (m: Mascot): Pose => (m.mood === 'working' ? 'working' : m.mood === 'done' ? 'done' : 'idle')
+const MOODS: readonly Mood[] = ['working', 'done', 'worried', 'cheer', 'idle']
+const poseOf = (m: Mascot): Pose => (MOODS.includes(m.mood) ? m.mood : 'idle')
+
+/** Cheering turns back into "done", and done or worried drift off to sleep once nobody has come back. */
+export function nextMood(mood: Mood, elapsed: number): Mood | null {
+  if (mood === 'cheer') return elapsed > CHEER_FOR ? 'done' : null
+  if (mood === 'done' || mood === 'worried') return elapsed > NAP_AFTER ? 'idle' : null
+  return null
+}
+
+async function setMood($: EngineInterface, mood: Mood, activity?: string) {
+  const now = await $.clock.now()
+  pose = mood
+  since = now
+  await update($, mascot, m => ({ mood, activity: activity ?? m.activity, since: now }))
+}
+
+async function settle($: EngineInterface) {
+  const now = await $.clock.now()
+  const to = nextMood(pose, now - since)
+  if (!to) return
+  await setMood($, to, to === 'idle' && pose === 'done' ? 'waiting for you' : undefined)
+}
 
 function startTicker($: EngineInterface) {
   ticker?.cancel()
@@ -52,10 +82,19 @@ function startTicker($: EngineInterface) {
       void $.clock.now().then(now =>
         update($, tick, () => ({ n, secs: Math.max(0, Math.floor((now - since) / 1000)) })),
       )
-    } else if (n % 8 === 0) {
-      void $.ui.blit({ requestId: PANE, key: 'timmy', cells: cells(frame(pose, n >> 3)) }).catch(() => undefined)
+      return
     }
+    // a cheering Timmy hops once a second; otherwise one calm frame every two seconds
+    const step = pose === 'cheer' ? 4 : 8
+    if (n % step !== 0) return
+    void $.ui.blit({ requestId: PANE, key: 'timmy', cells: cells(frame(pose, Math.floor(n / step))) }).catch(() => undefined)
+    if (n % 8 === 0) void settle($)
   })
+}
+
+const dur = (ms: number) => {
+  const s = Math.round(ms / 1000)
+  return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
 }
 
 // ---------- CHECKLIST.md ----------
@@ -135,6 +174,51 @@ export function removeTodo(text: string, index: number): string {
   return lines.join('\n')
 }
 
+/** Steps the n-th report item (in parseChecklist's `items` order): not yet → partly → done → not yet. */
+export function cycleItem(text: string, index: number): string {
+  const lines = text.split('\n')
+  let sec: string | null = null
+  let k = -1
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    const head = /^##\s+(.+)$/.exec(line)
+    if (head) {
+      sec = (head[1] ?? '').trim()
+      continue
+    }
+    if (sec === null || isTodoHead(sec) || isSkipped(sec) || !BOX.test(line)) continue
+    if (++k === index) {
+      lines[i] = line.replace(/\[([ xX~])\]/, (_, c: string) => (c === ' ' ? '[~]' : c === '~' ? '[x]' : '[ ]'))
+      break
+    }
+  }
+  return lines.join('\n')
+}
+
+/** Milestones that went from unfinished to every box ticked between two readings. */
+export function newlyFinished(before: Milestone[], after: Milestone[]): Milestone[] {
+  const full = (m: Milestone) => m.done + m.part + m.todo > 0 && m.part + m.todo === 0
+  return after.filter(m => {
+    const was = before.find(b => b.name === m.name)
+    return was !== undefined && !full(was) && full(m)
+  })
+}
+
+export const STARTER = (project: string) => `# ${project || 'Project'} checklist
+
+## Milestone 1 — getting started
+- [ ] Write down what "done" looks like
+- [ ] First working version
+
+## Milestone 2 — polish
+- [ ] Tests
+- [ ] README
+
+## To-do (owner)
+
+## Log
+`
+
 export function bar(m: Milestone, width: number): string {
   const total = m.done + m.part + m.todo
   if (total === 0) return '·'.repeat(width)
@@ -172,9 +256,37 @@ async function saveLimits($: EngineInterface, list: readonly Limit[]) {
   await update($, limits, cur => (sameLimits(cur, next) ? cur : next))
 }
 
+async function saveContext($: EngineInterface, c: { percent?: number; tokens?: number; window: number } | undefined) {
+  if (!c || c.percent === undefined) return
+  const next: Context = { percent: c.percent, tokens: c.tokens, window: c.window }
+  await update($, context, cur =>
+    cur && cur.percent === next.percent && cur.tokens === next.tokens && cur.window === next.window ? cur : next,
+  )
+}
+
+const kTokens = (t: number) => (t >= 1_000_000 ? `${(t / 1_000_000).toFixed(1)}M` : `${Math.round(t / 1000)}k`)
+
 // ---------- reading the project ----------
 let lastDeploy = ''
 let lastDeployAt = 0
+/** A CHECKLIST.md was found, or the pane was opened: only then does the minute timer read git. */
+let active = false
+let opened = false
+let lastMilestones: Milestone[] | null = null
+/** A milestone finished while Claude was mid-turn: cheer when the turn ends. */
+let pendingCheer = ''
+const agents = new Set<string>()
+
+async function celebrate($: EngineInterface, name: string) {
+  $.ui.toast(`Timmy: “${name}” is finished!`)
+  if (pose === 'working') pendingCheer = name
+  else await setMood($, 'cheer', `finished ${name}!`)
+}
+
+async function openPane($: EngineInterface) {
+  opened = true
+  await $.ui.open({ id: PANE, title: 'Progress' })
+}
 
 async function run($: EngineInterface, argv: string[], timeoutMs = 10000): Promise<string> {
   try {
@@ -215,11 +327,21 @@ async function refresh($: EngineInterface, withDeploy = false) {
     const out = await run($, ['gh', 'run', 'list', '--limit', '1', '--json', 'status,conclusion,displayTitle'], 15000)
     try {
       const [r] = JSON.parse(out)
-      if (r) lastDeploy = `${r.status === 'completed' ? r.conclusion : r.status} · ${r.displayTitle}`
+      if (r) {
+        const was = lastDeploy
+        lastDeploy = `${r.status === 'completed' ? r.conclusion : r.status} · ${r.displayTitle}`
+        const failed = (d: string) => /^(failure|cancelled|timed_out|startup_failure)\b/.test(d)
+        if (was !== '' && was !== lastDeploy && failed(lastDeploy) && pose !== 'working') {
+          await setMood($, 'worried', 'the deploy failed')
+        }
+      }
     } catch {}
   }
 
+  active = active || checklist !== ''
   const parsed = parseChecklist(checklist)
+  if (lastMilestones) for (const ms of newlyFinished(lastMilestones, parsed.milestones)) await celebrate($, sectionName(ms.name))
+  lastMilestones = parsed.milestones
   const snap: Snapshot = {
     project,
     version,
@@ -255,18 +377,28 @@ export const register: Register = on => {
     const started = await next(e)
     await $.command.register({
       name: 'progress',
-      description: 'Show project progress, the feature report and the to-do list in a pane',
+      description: 'Show project progress, the feature report and the to-do list in a pane (init: start a CHECKLIST.md)',
+      argumentHint: '[init]',
     })
     const hasChecklist = await $.fs.stat(CHECKLIST).then(
       () => true,
       () => false,
     )
     if (hasChecklist) {
+      active = true
       void refresh($, true)
-      void $.ui.open({ id: PANE, title: 'Progress' })
+      void openPane($)
     }
-    $.clock.every(60000, () => void refresh($))
-    void $.session.usage().then(u => saveLimits($, u.rateLimits), () => undefined)
+    const readUsage = () =>
+      void $.session.usage().then(
+        u => Promise.all([saveLimits($, u.rateLimits), saveContext($, u.context)]),
+        () => undefined,
+      )
+    $.clock.every(60000, () => {
+      if (active || opened) void refresh($)
+      readUsage()
+    })
+    readUsage()
     const m = await read($, mascot)
     pose = poseOf(m)
     since = m.since
@@ -275,7 +407,11 @@ export const register: Register = on => {
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e)
+    if (e.agentId !== undefined) {
+      agents.add(e.agentId)
+      await update($, helpers, () => agents.size)
+      return next(e)
+    }
     since = await $.clock.now()
     pose = 'working'
     await update($, mascot, () => ({ mood: 'working', activity: 'thinking', since }))
@@ -283,25 +419,56 @@ export const register: Register = on => {
   })
 
   on('turn.complete', async ($, e, next) => {
-    if (e.agentId !== undefined) return next(e)
+    if (e.agentId !== undefined) {
+      agents.delete(e.agentId)
+      await update($, helpers, () => agents.size)
+      return next(e)
+    }
+    const took = (await $.clock.now()) - since
     const answered = e.reason === 'answer'
-    pose = answered ? 'done' : 'idle'
-    await update($, mascot, (m): Mascot => ({
-      ...m,
-      mood: answered ? 'done' : 'idle',
-      activity: answered ? 'done' : e.reason === 'aborted' ? 'stopped' : 'hit a snag',
-    }))
+    const aborted = e.reason === 'aborted'
+    if (answered && pendingCheer) {
+      await setMood($, 'cheer', `finished ${pendingCheer}!`)
+      pendingCheer = ''
+    } else if (answered) await setMood($, 'done', 'done')
+    else if (aborted) await setMood($, 'idle', 'stopped')
+    else await setMood($, 'worried', e.reason === 'refusal' ? 'got stuck' : 'hit a snag')
+    if (!aborted && took >= NOTIFY_AFTER) {
+      void $.ui
+        .notify(answered ? `Done after ${dur(took)}. Your turn!` : `Hit a snag after ${dur(took)}.`, { title: 'Timmy', key: 'turn' })
+        .catch(() => undefined)
+    }
     return next(e)
   })
 
   on('session.measure', async ($, e, next) => {
     await saveLimits($, e.rateLimits)
+    await saveContext($, e.context)
     return next(e)
   })
 
-  on('command.run', { command: 'progress' }, async $ => {
+  on('command.run', { command: 'progress' }, async ($, e) => {
+    if (e.args.trim() === 'init') {
+      const exists = await $.fs.stat(CHECKLIST).then(
+        () => true,
+        () => false,
+      )
+      if (exists) {
+        await openPane($)
+        return { text: `${CHECKLIST} already exists; opened the pane.` }
+      }
+      let project = ''
+      try {
+        project = JSON.parse(await $.fs.read('package.json')).name ?? ''
+      } catch {}
+      await $.fs.write(CHECKLIST, STARTER(project))
+      active = true
+      await refresh($, true)
+      await openPane($)
+      return { text: `Started ${CHECKLIST} with two milestones. Edit it, or ask Claude to fill it in.` }
+    }
     await refresh($, true)
-    await $.ui.open({ id: PANE, title: 'Progress' })
+    await openPane($)
     return { text: 'Progress pane opened.' }
   })
 
@@ -311,8 +478,14 @@ export const register: Register = on => {
     await update($, mascot, m => (m.mood === 'working' ? { ...m, activity: verb } : m))
     const ran = await next(e)
     await update($, mascot, m => (m.mood === 'working' ? { ...m, activity: 'thinking' } : m))
-    if (e.tool === 'Edit' || e.tool === 'Write') void refresh($)
-    else if (e.tool === 'Bash') {
+    if (e.tool === 'Edit' || e.tool === 'Write') {
+      const path = String((e as { file_path?: unknown }).file_path ?? '')
+      const isChecklist = path === CHECKLIST || path.endsWith(`/${CHECKLIST}`)
+      if (active || opened || isChecklist) {
+        const wasActive = active
+        void refresh($).then(() => (!wasActive && active && !opened ? openPane($) : undefined))
+      }
+    } else if (e.tool === 'Bash' && (active || opened)) {
       const cmd = String((e as { command?: unknown }).command ?? '')
       if (/\b(git|npm)\b/.test(cmd)) void refresh($, /git push|npm run ship/.test(cmd))
     }
@@ -331,31 +504,40 @@ export const register: Register = on => {
     const fn = working ? t.n >> 2 : n >> 3
     const cols = Math.max(24, e.props.bodyColumns ?? 40)
     const lims = await read($, limits)
+    const ctx = await read($, context)
+    const busy = await read($, helpers)
     const now = lims.length ? await $.clock.now() : 0
 
     // ----- Timmy the Orange -----
     const dots = working ? '.'.repeat(fn % 4).padEnd(3) : ''
     const clock = t.secs >= 60 ? `${Math.floor(t.secs / 60)}m ${t.secs % 60}s` : `${t.secs}s`
-    const sprite =
-      e.surface === 'terminal' ? (
-        (() => {
-          const { Raster } = $.ui.resolve(e)
-          return <Raster key="timmy" columns={16} rows={8} cells={cells(frame(p, fn))} />
-        })()
-      ) : (
-        <Text color={CLAUDE} weight="bold">
-          {working ? SPARK[fn % SPARK.length] : p === 'done' ? '✻' : 'z'} {p === 'done' ? '(^ᴗ^)' : working ? '(•ᴗ•)' : '(-ᴗ-)'}
-        </Text>
-      )
+    const sprite = (() => {
+      if (e.surface === 'terminal') {
+        const { Raster } = $.ui.resolve(e)
+        return <Raster key="timmy" columns={16} rows={8} cells={cells(frame(p, fn))} />
+      }
+      const { Svg } = $.ui.resolve(e)
+      return <Svg source={svg(frame(p, fn))} alt={`Timmy the Orange, ${p}`} width={64} height={64} />
+    })()
+    const HEADLINE: Record<Pose, string> = {
+      working: 'Timmy is working',
+      done: 'Timmy is done!',
+      cheer: 'Timmy is celebrating!',
+      worried: 'Timmy is worried',
+      idle: 'Timmy is napping',
+    }
+    const helping = busy > 0 ? ` · ${busy} helper${busy > 1 ? 's' : ''}` : ''
     const buddy = (
       <Box flexDirection="row" gap={2}>
         {sprite}
         <Box flexDirection="column" justifyContent="center">
-          <Text weight="bold" color={working ? CLAUDE : undefined}>
-            {working ? 'Timmy is working' : p === 'done' ? 'Timmy is done!' : 'Timmy is napping'}
+          <Text weight="bold" color={working || p === 'cheer' ? CLAUDE : p === 'worried' ? 'warning' : undefined}>
+            {working ? `${SPARK[fn % SPARK.length]} ` : ''}
+            {HEADLINE[p]}
           </Text>
           <Text dimColor>
             {working ? `${m.activity}${dots} ${clock}` : p === 'done' ? 'your turn' : m.activity || 'waiting for you'}
+            {helping}
           </Text>
           {s && (
             <Text dimColor>
@@ -367,9 +549,22 @@ export const register: Register = on => {
     )
     // ----- usage limits -----
     const limW = Math.max(6, Math.min(16, cols - 30))
-    const usage = lims.length > 0 && (
+    const ctxPct = ctx?.percent !== undefined ? Math.round(ctx.percent) : -1
+    const usage = (lims.length > 0 || ctxPct >= 0) && (
       <Box flexDirection="column">
         <Text weight="bold">Usage limits</Text>
+        {ctx && ctxPct >= 0 && (
+          <Text key="lim-context" wrap="truncate-end">
+            <Text color={ctxPct >= 85 ? 'error' : ctxPct >= 60 ? 'warning' : 'success'}>{levelBar(ctxPct, limW)}</Text>{' '}
+            {`${ctxPct}%`.padStart(4)} Context
+            {ctx.tokens !== undefined && (
+              <Text dimColor>
+                {' '}
+                · {kTokens(ctx.tokens)} / {kTokens(ctx.window)}
+              </Text>
+            )}
+          </Text>
+        )}
         {lims.map(l => {
           const pct = Math.round(l.percentUsed)
           const color = pct >= 90 ? 'error' : pct >= 70 ? 'warning' : 'success'
@@ -430,8 +625,9 @@ export const register: Register = on => {
             <Text color="warning" weight="bold">
               {missing.length} missing
             </Text>
-            <Text dimColor> (from {CHECKLIST})</Text>
+            <Text dimColor> (from {CHECKLIST}) · press an item to step it ✗ → ◐ → ✓</Text>
           </Text>
+          {msg !== '' && <Text dimColor>{msg}</Text>}
           {sections.map(sec => {
             const list = s.items.filter(i => i.section === sec)
             const open = list.filter(i => i.state !== 'done').length
@@ -443,14 +639,29 @@ export const register: Register = on => {
                     {list.length - open}/{list.length}
                   </Text>
                 </Text>
-                {list.map(i => (
-                  <Text wrap="truncate-end" dimColor={i.state === 'done'}>
-                    <Text color={i.state === 'done' ? 'success' : i.state === 'part' ? 'warning' : 'error'}>
-                      {i.state === 'done' ? ' ✓' : i.state === 'part' ? ' ◐' : ' ✗'}
-                    </Text>{' '}
-                    {short(plain(i.text), cols - 4)}
-                  </Text>
-                ))}
+                {list.map(i => {
+                  const at = s.items.indexOf(i)
+                  return (
+                    <Box flexDirection="row" gap={1}>
+                      <Text color={i.state === 'done' ? 'success' : i.state === 'part' ? 'warning' : 'error'}>
+                        {i.state === 'done' ? ' ✓' : i.state === 'part' ? ' ◐' : ' ✗'}
+                      </Text>
+                      <Button
+                        key={`item-${at}-${i.text.slice(0, 24)}`}
+                        label={short(plain(i.text), cols - 5)}
+                        plain
+                        dimColor={i.state === 'done'}
+                        onPress={() =>
+                          editChecklist(
+                            $,
+                            text => cycleItem(text, at),
+                            i.state === 'todo' ? 'Partly done ◐' : i.state === 'part' ? 'Done ✓' : 'Reopened',
+                          )
+                        }
+                      />
+                    </Box>
+                  )
+                })}
               </Box>
             )
           })}

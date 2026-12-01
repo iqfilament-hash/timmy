@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
-import { addTodo, parseChecklist, removeTodo, toggleTodo } from '../hooks/register'
+import { addTodo, cycleItem, nextMood, newlyFinished, parseChecklist, removeTodo, resetsIn, STARTER, toggleTodo } from '../hooks/register'
+import { cells, frame, svg } from '../hooks/sprite'
 
 const PANE = {
   plugin: 'progress',
@@ -58,7 +59,7 @@ test('report lists done and missing features', async ($, on) => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /1 done/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /2 missing/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /✗ OTPiQ phone check/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ ✗$/ })).toBeDefined()
   await ui.unmount()
 })
 
@@ -103,5 +104,100 @@ test('no limits reading, no usage section', async ($, on) => {
   seed(on)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /Usage limits/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('report items step not yet → partly → done → not yet, skipping to-do and log sections', async () => {
+  const base = '## To-do (owner)\n- [ ] call\n\n## Milestone 1\n- [x] a\n- [ ] b\n\n## Log\n- [ ] l\n\n## Milestone 2\n- [ ] c\n'
+  const step1 = cycleItem(base, 1)
+  expect(step1).toContain('- [~] b')
+  expect(cycleItem(step1, 1)).toContain('- [x] b')
+  expect(cycleItem(base, 0)).toContain('- [ ] a')
+  // index 2 is Milestone 2's item, not the to-do or the log line
+  const c = cycleItem(base, 2)
+  expect(c).toContain('- [~] c')
+  expect(c).toContain('- [ ] call')
+  expect(c).toContain('- [ ] l')
+  expect(cycleItem(base, 9)).toBe(base)
+})
+
+test('a milestone that fills up is noticed once', async () => {
+  const before = [{ name: 'M1', done: 1, part: 1, todo: 0 }, { name: 'M2', done: 2, part: 0, todo: 0 }]
+  const after = [{ name: 'M1', done: 2, part: 0, todo: 0 }, { name: 'M2', done: 2, part: 0, todo: 0 }, { name: 'M3', done: 1, part: 0, todo: 0 }]
+  expect(newlyFinished(before, after).map(m => m.name)).toEqual(['M1'])
+  expect(newlyFinished(after, after)).toEqual([])
+})
+
+test('Timmy cheers, then rests, then naps', async () => {
+  expect(nextMood('cheer', 5_000)).toBe(null)
+  expect(nextMood('cheer', 25_000)).toBe('done')
+  expect(nextMood('done', 60_000)).toBe(null)
+  expect(nextMood('done', 4 * 60_000)).toBe('idle')
+  expect(nextMood('worried', 4 * 60_000)).toBe('idle')
+  expect(nextMood('working', 60 * 60_000)).toBe(null)
+  expect(nextMood('idle', 60 * 60_000)).toBe(null)
+})
+
+test('every pose draws a full 16×16 frame, terminal cells and SVG', async () => {
+  for (const pose of ['working', 'done', 'idle', 'worried', 'cheer'] as const) {
+    for (let n = 0; n < 8; n++) {
+      const g = frame(pose, n)
+      expect(g.length).toBe(16)
+      expect(g.every(row => row.length === 16)).toBe(true)
+      expect(g.flat().some(c => c >= 0)).toBe(true)
+    }
+    expect(cells(frame(pose, 0)).length).toBe(Math.ceil((16 * 8 * 12) / 3) * 4)
+    expect(svg(frame(pose, 0))).toMatch(/^<svg[^>]*viewBox="0 0 16 16".*<rect .*<\/svg>$/)
+  }
+  // the cheering orange hops: two frames differ
+  expect(JSON.stringify(frame('cheer', 0))).not.toBe(JSON.stringify(frame('cheer', 1)))
+})
+
+test('reset times', async () => {
+  const NOW = Date.parse('2026-11-28T12:00:00Z')
+  expect(resetsIn(undefined, NOW)).toBe('')
+  expect(resetsIn('not a date', NOW)).toBe('')
+  expect(resetsIn(new Date(NOW - 1000).toISOString(), NOW)).toBe('')
+  expect(resetsIn(new Date(NOW + 45 * 60000).toISOString(), NOW)).toBe('45m')
+  expect(resetsIn(new Date(NOW + (3 * 1440 + 4 * 60) * 60000).toISOString(), NOW)).toBe('3d 4h')
+})
+
+test('milestone filter keeps headed phases and drops empty other sections', async () => {
+  const text = '## Milestone 1\n\n## Notes\n\n## Phase 2\n- [ ] x\n## Extras\n- [x] y\n## Decisions\n- [x] z\n'
+  expect(parseChecklist(text).milestones.map(m => m.name)).toEqual(['Milestone 1', 'Phase 2', 'Extras'])
+})
+
+test('the starter checklist parses into two milestones and a to-do section', async () => {
+  const p = parseChecklist(STARTER('shop'))
+  expect(p.milestones.length).toBe(2)
+  expect(p.items.length).toBe(4)
+  expect(STARTER('shop')).toContain('## To-do (owner)')
+})
+
+test('worried and celebrating headlines, helpers and context', async ($, on) => {
+  seed(on, {
+    mascot: { shape: 'mascot-1', value: { mood: 'worried', activity: 'hit a snag', since: 0 } },
+    helpers: { shape: 'helpers-1', value: 2 },
+    context: { shape: 'context-1', value: { percent: 41.2, tokens: 82000, window: 200000 } },
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Timmy is worried/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /hit a snag · 2 helpers/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /41% Context · 82k \/ 200k/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('the desktop draws Timmy as an SVG', async ($, on) => {
+  seed(on, { mascot: { shape: 'mascot-1', value: { mood: 'cheer', activity: 'finished M1!', since: 0 } } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Svg' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Timmy is celebrating!/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('report items are buttons', async ($, on) => {
+  seed(on, { view: { shape: 'view-1', value: 'report' } })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeDefined()
   await ui.unmount()
 })
