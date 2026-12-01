@@ -691,6 +691,7 @@ export const register: Register = on => {
             <Text dimColor>Nothing yet. Tasks you add land in {CHECKLIST} under “To-do (owner)”.</Text>
           ) : (
             <Box flexDirection="column">
+              <Text dimColor>press a task to tick it, ✕ to delete it</Text>
               {s.todos.map((item, i) => (
                 <Box flexDirection="row" gap={1}>
                   <Button
@@ -702,11 +703,12 @@ export const register: Register = on => {
                   />
                   <Button
                     key={`del-${i}-${item.text.slice(0, 24)}`}
-                    label="✕"
+                    label="delete"
                     plain
-                    dimColor
-                    onPress={() => editChecklist($, text => removeTodo(text, i), 'Removed')}
-                  />
+                    onPress={() => editChecklist($, text => removeTodo(text, i), `Deleted: ${short(plain(item.text), 40)}`)}
+                  >
+                    <Text color="error">✕</Text>
+                  </Button>
                 </Box>
               ))}
             </Box>

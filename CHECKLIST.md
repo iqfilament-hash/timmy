@@ -22,8 +22,9 @@
 ## Milestone 4 — Timmy 0.2.2
 - [x] Milestones open and close on the Overview
 
-## Milestone 5 — Timmy 0.2.3
+## Milestone 5 — Timmy 0.2.3–0.2.4
 - [x] Milestones close on the Report too
+- [x] To-do delete button is easy to see (red ✕)
 
 ## To-do (owner)
 - [x] Review and merge the readme-screenshots PR
