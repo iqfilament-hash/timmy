@@ -14,14 +14,15 @@
 ## Milestone 3 — README and release
 - [x] Poses screenshot in the README
 - [x] Clearer Z and worried brows
-- [~] Merge the readme-screenshots PR
+- [x] Merge the readme-screenshots PR
 - [~] Install from GitHub works on a clean machine
 - [ ] Tag a release
 
 ## To-do (owner)
-- [ ] Review and merge the readme-screenshots PR
-- [ ] Run `/plugin` to update and check the new poses show up
+- [x] Review and merge the readme-screenshots PR
+- [~] Run `/plugin` to update and check the new poses show up (updated to 0.2.1; restart to check)
 
 ## Log
 - 2026-12-01: Marketplace moved from local folder to github:iqfilament-hash/timmy
 - 2026-12-01: Clean install from github:iqfilament-hash/timmy into an empty config dir: marketplace add + install OK, progress 0.2.0 with all hook files; pane not yet seen in a live session there
+- 2026-12-01: PR #3 merged; progress 0.2.1 installed (user and website project scopes)
