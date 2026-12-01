@@ -1,0 +1,5 @@
+{
+  "name": "onion-mods",
+  "owner": { "name": "IQ Filament" },
+  "plugins": [{ "name": "progress", "source": "./progress", "description": "Progress pane: Timmy the Orange (PICO-8 sprite), checklist report and owner's to-do list" }]
+}
