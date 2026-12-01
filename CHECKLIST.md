@@ -9,7 +9,7 @@
 - [x] Moods: working, done, worried, celebrating, napping
 - [x] Desktop notification for long turns
 - [x] Clickable report items (✗ → ◐ → ✓)
-- [x] Context and usage-limit bars
+- [x] Usage-limit bars (context bar removed)
 
 ## Milestone 3 — README and release
 - [x] Poses screenshot in the README

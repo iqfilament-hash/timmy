@@ -174,16 +174,14 @@ test('the starter checklist parses into two milestones and a to-do section', asy
   expect(STARTER('shop')).toContain('## To-do (owner)')
 })
 
-test('worried and celebrating headlines, helpers and context', async ($, on) => {
+test('worried and celebrating headlines, and helpers', async ($, on) => {
   seed(on, {
     mascot: { shape: 'mascot-1', value: { mood: 'worried', activity: 'hit a snag', since: 0 } },
     helpers: { shape: 'helpers-1', value: 2 },
-    context: { shape: 'context-1', value: { percent: 41.2, tokens: 82000, window: 200000 } },
   })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /Timmy is worried/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /hit a snag · 2 helpers/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /41% Context · 82k \/ 200k/ })).toBeDefined()
   await ui.unmount()
 })
 
