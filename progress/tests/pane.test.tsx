@@ -201,10 +201,10 @@ test('report items are buttons', async ($, on) => {
 })
 
 /** Like seed, but only for the keys given: the rest (fold) live in the test's own store, so a press redraws. */
-function store(on: any) {
+function store(on: any, tab = 'overview') {
   const values: Record<string, unknown> = {
     snapshot: { shape: 'snapshot-2', value: SNAP },
-    view: { shape: 'view-1', value: 'overview' },
+    view: { shape: 'view-1', value: tab },
   }
   on('state.get', (_: unknown, e: any, next: any) => (e.key in values ? { value: { value: values[e.key], version: 1 } } : next(e)))
 }
@@ -231,5 +231,31 @@ test('the checklist heading closes and opens the whole list', async ($, on) => {
   expect(await ui.find({ type: 'Button', text: /M1 · design system/ })).toBeUndefined()
   await ui.press({ key: 'fold-checklist' })
   expect(await ui.find({ type: 'Button', text: /M1 · design system/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('report sections close and open from their heading', async ($, on) => {
+  store(on, 'report')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', text: /▾ .*M4 · cart \+ checkout/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeDefined()
+  await ui.press({ key: 'shut-Milestone 4 — cart + checkout' })
+  expect(await ui.find({ type: 'Button', text: /▸ .*M4 · cart \+ checkout/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /Nav and tokens/ })).toBeDefined()
+  await ui.press({ key: 'shut-Milestone 4 — cart + checkout' })
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('report close all shuts every section, open all brings them back', async ($, on) => {
+  store(on, 'report')
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'fold-report-all' })
+  expect(await ui.find({ type: 'Button', text: /open all/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /Nav and tokens/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeUndefined()
+  await ui.press({ key: 'fold-report-all' })
+  expect(await ui.find({ type: 'Button', text: /Nav and tokens/ })).toBeDefined()
   await ui.unmount()
 })

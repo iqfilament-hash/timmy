@@ -19,7 +19,7 @@ const view = atom({ plugin: 'progress', key: 'view' } as const, 'overview' as Vi
 const note = atom({ plugin: 'progress', key: 'note' } as const, '', { shape: 'note-1' })
 const limits = atom({ plugin: 'progress', key: 'limits' } as const, [] as Limit[], { shape: 'limits-1' })
 const helpers = atom({ plugin: 'progress', key: 'helpers' } as const, 0, { shape: 'helpers-1' })
-const fold = atom({ plugin: 'progress', key: 'fold' } as const, { closed: false, open: [] } as Fold, { shape: 'fold-1' })
+const fold = atom({ plugin: 'progress', key: 'fold' } as const, { closed: false, open: [], shut: [] } as Fold, { shape: 'fold-2' })
 
 /** After a turn Timmy celebrates for a bit, then naps once you've been away a while. */
 const NAP_AFTER = 3 * 60_000
@@ -617,6 +617,8 @@ export const register: Register = on => {
     if (tab === 'report') {
       const sections = [...new Set(s.items.map(i => i.section))]
       const done = s.items.length - missing.length
+      const shut = folded.shut ?? []
+      const allShut = sections.length > 0 && sections.every(sec => shut.includes(sec))
       body = (
         <Box flexDirection="column" gap={1}>
           <Text>
@@ -627,21 +629,40 @@ export const register: Register = on => {
             <Text color="warning" weight="bold">
               {missing.length} missing
             </Text>
-            <Text dimColor> (from {CHECKLIST}) · press an item to step it ✗ → ◐ → ✓</Text>
+            <Text dimColor> (from {CHECKLIST}) · press an item to step it ✗ → ◐ → ✓, a heading to close it</Text>
           </Text>
           {msg !== '' && <Text dimColor>{msg}</Text>}
+          {sections.length > 1 && (
+            <Button
+              key="fold-report-all"
+              label={allShut ? '▸ open all' : '▾ close all'}
+              plain
+              dimColor
+              onPress={() => update($, fold, f => ({ ...f, shut: allShut ? [] : sections }))}
+            />
+          )}
           {sections.map(sec => {
             const list = s.items.filter(i => i.section === sec)
             const open = list.filter(i => i.state !== 'done').length
+            const isShut = shut.includes(sec)
             return (
               <Box flexDirection="column">
-                <Text weight="bold" wrap="truncate-end">
-                  {sectionName(sec)}{' '}
+                <Button
+                  key={`shut-${sec}`}
+                  plain
+                  onPress={() =>
+                    update($, fold, f => {
+                      const was = f.shut ?? []
+                      return { ...f, shut: was.includes(sec) ? was.filter(n => n !== sec) : [...was, sec] }
+                    })
+                  }
+                >
+                  <Text dimColor>{isShut ? '▸' : '▾'}</Text> <Text weight="bold">{short(sectionName(sec), cols - 10)}</Text>{' '}
                   <Text dimColor>
                     {list.length - open}/{list.length}
                   </Text>
-                </Text>
-                {list.map(i => itemRow(i, 0))}
+                </Button>
+                {!isShut && list.map(i => itemRow(i, 0))}
               </Box>
             )
           })}
