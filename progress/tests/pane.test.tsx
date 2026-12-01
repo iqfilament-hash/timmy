@@ -259,3 +259,19 @@ test('report close all shuts every section, open all brings them back', async ($
   expect(await ui.find({ type: 'Button', text: /Nav and tokens/ })).toBeDefined()
   await ui.unmount()
 })
+
+test('to-do tasks have a red ✕ that deletes them', async ($, on) => {
+  store(on, 'todo')
+  let wrote = ''
+  on('clock.now', () => ({ value: 0 }))
+  on('fs.read', () => ({ value: '## To-do (owner)\n- [ ] Add contact number\n- [ ] b\n' }))
+  on('fs.write', (_: unknown, e: any) => {
+    wrote = e.text
+    return { value: {} }
+  })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', text: /✕/ })).toBeDefined()
+  await ui.press({ key: 'del-0-Add contact number' }).catch(() => {})
+  expect(wrote).toBe('## To-do (owner)\n- [ ] b\n')
+  await ui.unmount()
+})
