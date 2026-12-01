@@ -15,7 +15,7 @@
 - [x] Poses screenshot in the README
 - [x] Clearer Z and worried brows
 - [~] Merge the readme-screenshots PR
-- [ ] Install from GitHub works on a clean machine
+- [~] Install from GitHub works on a clean machine
 - [ ] Tag a release
 
 ## To-do (owner)
@@ -24,3 +24,4 @@
 
 ## Log
 - 2026-12-01: Marketplace moved from local folder to github:iqfilament-hash/timmy
+- 2026-12-01: Clean install from github:iqfilament-hash/timmy into an empty config dir: marketplace add + install OK, progress 0.2.0 with all hook files; pane not yet seen in a live session there
