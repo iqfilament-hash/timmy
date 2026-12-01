@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Commit, Item, ItemState, Limit, Mascot, Milestone, Mood, Snapshot, Tick, View } from '../types'
+import type { Commit, Fold, Item, ItemState, Limit, Mascot, Milestone, Mood, Snapshot, Tick, View } from '../types'
 import { cells, frame, svg, type Pose } from './sprite'
 
 const PANE = 'progress'
@@ -19,6 +19,7 @@ const view = atom({ plugin: 'progress', key: 'view' } as const, 'overview' as Vi
 const note = atom({ plugin: 'progress', key: 'note' } as const, '', { shape: 'note-1' })
 const limits = atom({ plugin: 'progress', key: 'limits' } as const, [] as Limit[], { shape: 'limits-1' })
 const helpers = atom({ plugin: 'progress', key: 'helpers' } as const, 0, { shape: 'helpers-1' })
+const fold = atom({ plugin: 'progress', key: 'fold' } as const, { closed: false, open: [] } as Fold, { shape: 'fold-1' })
 
 /** After a turn Timmy celebrates for a bit, then naps once you've been away a while. */
 const NAP_AFTER = 3 * 60_000
@@ -486,6 +487,7 @@ export const register: Register = on => {
     const m = await read($, mascot)
     const tab = await read($, view)
     const msg = await read($, note)
+    const folded = await read($, fold)
     const working = m.mood === 'working'
     const t = working ? await read($, tick) : { n, secs: 0 }
     const p = poseOf(m)
@@ -585,6 +587,32 @@ export const register: Register = on => {
       </Box>
     )
 
+    /** One checklist item: its mark, then the text as a button that steps it ✗ → ◐ → ✓. */
+    const itemRow = (i: Item, indent: number) => {
+      const at = s.items.indexOf(i)
+      return (
+        <Box flexDirection="row" gap={1}>
+          <Text color={i.state === 'done' ? 'success' : i.state === 'part' ? 'warning' : 'error'}>
+            {' '.repeat(indent)}
+            {i.state === 'done' ? ' ✓' : i.state === 'part' ? ' ◐' : ' ✗'}
+          </Text>
+          <Button
+            key={`item-${at}-${i.text.slice(0, 24)}`}
+            label={short(plain(i.text), cols - 5 - indent)}
+            plain
+            dimColor={i.state === 'done'}
+            onPress={() =>
+              editChecklist(
+                $,
+                text => cycleItem(text, at),
+                i.state === 'todo' ? 'Partly done ◐' : i.state === 'part' ? 'Done ✓' : 'Reopened',
+              )
+            }
+          />
+        </Box>
+      )
+    }
+
     let body
     if (tab === 'report') {
       const sections = [...new Set(s.items.map(i => i.section))]
@@ -613,29 +641,7 @@ export const register: Register = on => {
                     {list.length - open}/{list.length}
                   </Text>
                 </Text>
-                {list.map(i => {
-                  const at = s.items.indexOf(i)
-                  return (
-                    <Box flexDirection="row" gap={1}>
-                      <Text color={i.state === 'done' ? 'success' : i.state === 'part' ? 'warning' : 'error'}>
-                        {i.state === 'done' ? ' ✓' : i.state === 'part' ? ' ◐' : ' ✗'}
-                      </Text>
-                      <Button
-                        key={`item-${at}-${i.text.slice(0, 24)}`}
-                        label={short(plain(i.text), cols - 5)}
-                        plain
-                        dimColor={i.state === 'done'}
-                        onPress={() =>
-                          editChecklist(
-                            $,
-                            text => cycleItem(text, at),
-                            i.state === 'todo' ? 'Partly done ◐' : i.state === 'part' ? 'Done ✓' : 'Reopened',
-                          )
-                        }
-                      />
-                    </Box>
-                  )
-                })}
+                {list.map(i => itemRow(i, 0))}
               </Box>
             )
           })}
@@ -689,7 +695,7 @@ export const register: Register = on => {
       )
     } else {
       const barW = Math.max(6, Math.min(16, cols - 26))
-      const nameW = Math.max(8, cols - barW - 8)
+      const nameW = Math.max(8, cols - barW - 10)
       const all = s.milestones.reduce(
         (a, ms) => ({ d: a.d + ms.done + ms.part / 2, t: a.t + ms.done + ms.part + ms.todo }),
         { d: 0, t: 0 },
@@ -712,19 +718,40 @@ export const register: Register = on => {
           </Box>
           {s.milestones.length > 0 && (
             <Box flexDirection="column">
-              <Text weight="bold">
-                Checklist <Text dimColor>{pct}% done</Text>
-              </Text>
-              {s.milestones.map(ms => {
-                const total = ms.done + ms.part + ms.todo
-                const finished = total > 0 && ms.done === total
-                return (
-                  <Text wrap="truncate-end" dimColor={total === 0}>
-                    <Text color={finished ? 'success' : ms.done + ms.part ? 'warning' : undefined}>{bar(ms, barW)}</Text>{' '}
-                    {total ? `${ms.done}/${total}`.padEnd(5) : '  —  '} {short(sectionName(ms.name), nameW)}
-                  </Text>
-                )
-              })}
+              <Button
+                key="fold-checklist"
+                plain
+                onPress={() => update($, fold, f => ({ ...f, closed: !f.closed }))}
+              >
+                <Text weight="bold">{folded.closed ? '▸' : '▾'} Checklist</Text> <Text dimColor>{pct}% done</Text>
+              </Button>
+              {!folded.closed &&
+                s.milestones.map(ms => {
+                  const total = ms.done + ms.part + ms.todo
+                  const finished = total > 0 && ms.done === total
+                  const isOpen = folded.open.includes(ms.name)
+                  const list = s.items.filter(i => i.section === ms.name)
+                  return (
+                    <Box flexDirection="column">
+                      <Button
+                        key={`fold-${ms.name}`}
+                        plain
+                        dimColor={total === 0}
+                        onPress={() =>
+                          update($, fold, f => ({
+                            ...f,
+                            open: f.open.includes(ms.name) ? f.open.filter(n => n !== ms.name) : [...f.open, ms.name],
+                          }))
+                        }
+                      >
+                        <Text dimColor>{total ? (isOpen ? '▾' : '▸') : ' '}</Text>{' '}
+                        <Text color={finished ? 'success' : ms.done + ms.part ? 'warning' : undefined}>{bar(ms, barW)}</Text>{' '}
+                        {total ? `${ms.done}/${total}`.padEnd(5) : '  —  '} {short(sectionName(ms.name), nameW)}
+                      </Button>
+                      {isOpen && list.map(i => itemRow(i, 2))}
+                    </Box>
+                  )
+                })}
             </Box>
           )}
           {s.commits.length > 0 && (

@@ -18,6 +18,8 @@ export type Snapshot = {
 export type Mood = 'idle' | 'working' | 'done' | 'worried' | 'cheer'
 export type Mascot = { mood: Mood; activity: string; since: number }
 export type Tick = { n: number; secs: number }
+/** Overview folding: the whole checklist closed, and which milestones are opened up to show their items. */
+export type Fold = { closed: boolean; open: string[] }
 export type View = 'overview' | 'report' | 'todo'
 export type Limit = { kind: string; percentUsed: number; resetsAt?: string }
 
@@ -31,6 +33,7 @@ declare module 'claude-code' {
       note: Shaped<string>
       limits: Shaped<Limit[]>
       helpers: Shaped<number>
+      fold: Shaped<Fold>
     }
   }
 }

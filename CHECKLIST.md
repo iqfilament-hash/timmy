@@ -19,6 +19,9 @@
 - [x] Tag a release (v0.2.1)
 - [x] Tests run on GitHub for every PR
 
+## Milestone 4 — Timmy 0.2.2
+- [x] Milestones open and close on the Overview
+
 ## To-do (owner)
 - [x] Review and merge the readme-screenshots PR
 - [~] Run `/plugin` to update and check the new poses show up (updated to 0.2.1; restart to check)

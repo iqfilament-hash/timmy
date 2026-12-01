@@ -39,7 +39,7 @@ test('overview draws version, milestones and commits', async ($, on) => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(await ui.find({ type: 'Text', text: /v0\.1\.13/ })).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /1\/1/ })).toBeDefined()
+    expect(await ui.find({ type: 'Button', text: /1\/1 .*M1 · design system/ })).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /Sales board/ })).toBeDefined()
     await ui.unmount()
   }
@@ -197,5 +197,39 @@ test('report items are buttons', async ($, on) => {
   seed(on, { view: { shape: 'view-1', value: 'report' } })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeDefined()
+  await ui.unmount()
+})
+
+/** Like seed, but only for the keys given: the rest (fold) live in the test's own store, so a press redraws. */
+function store(on: any) {
+  const values: Record<string, unknown> = {
+    snapshot: { shape: 'snapshot-2', value: SNAP },
+    view: { shape: 'view-1', value: 'overview' },
+  }
+  on('state.get', (_: unknown, e: any, next: any) => (e.key in values ? { value: { value: values[e.key], version: 1 } } : next(e)))
+}
+
+test('milestones start closed and open to show their items', async ($, on) => {
+  store(on)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', text: /▸ .*M4 · cart \+ checkout/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeUndefined()
+  await ui.press({ key: 'fold-Milestone 4 — cart + checkout' })
+  expect(await ui.find({ type: 'Button', text: /▾ .*M4 · cart \+ checkout/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeDefined()
+  await ui.press({ key: 'fold-Milestone 4 — cart + checkout' })
+  expect(await ui.find({ type: 'Button', text: /OTPiQ phone check/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the checklist heading closes and opens the whole list', async ($, on) => {
+  store(on)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Button', text: /M1 · design system/ })).toBeDefined()
+  await ui.press({ key: 'fold-checklist' })
+  expect(await ui.find({ type: 'Button', text: /▸ Checklist/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', text: /M1 · design system/ })).toBeUndefined()
+  await ui.press({ key: 'fold-checklist' })
+  expect(await ui.find({ type: 'Button', text: /M1 · design system/ })).toBeDefined()
   await ui.unmount()
 })
