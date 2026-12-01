@@ -137,8 +137,8 @@ export function frame(pose: Pose, n: number): Grid {
     orange(g, 3, n % 6 === 5 ? 'blink' : 'open', 'wobbly', 'droop')
     px(g, 4, 6, LINE) // brows tilted up in the middle
     px(g, 5, 5, LINE)
-    px(g, 10, 5, LINE)
-    px(g, 11, 6, LINE)
+    px(g, 9, 5, LINE)
+    px(g, 10, 6, LINE)
     px(g, 1, 10, LINE) // arms hanging
     px(g, 1, 11, LINE)
     px(g, 14, 10, LINE)
@@ -169,8 +169,9 @@ export function frame(pose: Pose, n: number): Grid {
   // idle: asleep, sitting, the leaf drooping, a small Z beside him
   orange(g, 3, 'closed', 'flat', 'droop')
   for (const x of [3, 4, 11, 12]) px(g, x, 15, LINE) // feet out in front
-  for (const [x, y] of [[0, 0], [1, 0], [2, 0], [1, 1], [0, 2], [1, 2], [2, 2]]) {
-    if (at(g, 13 + x!, 0 + y!) === T) px(g, 13 + x!, 0 + y!, LAV)
+  // a 4×4 Z: top bar, diagonal, bottom bar
+  for (const [x, y] of [[0, 0], [1, 0], [2, 0], [3, 0], [2, 1], [1, 2], [0, 3], [1, 3], [2, 3], [3, 3]]) {
+    if (at(g, 12 + x!, 0 + y!) === T) px(g, 12 + x!, 0 + y!, LAV)
   }
   return g
 }

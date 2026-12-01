@@ -2,6 +2,10 @@
 
 A Claude Code mod: a **Progress** pane beside the chat, kept company by Timmy, a little PICO-8 style orange who works at his laptop while Claude works, cheers when it's done, frets when something breaks, jumps for joy when a milestone is finished and naps while it waits.
 
+![Timmy's moods: working, done, celebrating, worried, napping](screenshots/poses.png)
+
+*Working · Done · Celebrating · Worried · Napping*
+
 The pane shows:
 
 - **Overview**: project version (`package.json`), git branch, unpushed commits, changed files, the latest GitHub Actions run, recent commits, and a bar per milestone read from `CHECKLIST.md`
