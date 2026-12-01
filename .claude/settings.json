@@ -4,7 +4,8 @@
       "Bash(git push)",
       "Bash(git push -u origin *)",
       "Bash(git push origin *)",
-      "Bash(gh pr create *)"
+      "Bash(gh pr create *)",
+      "Bash(gh pr merge *)"
     ],
     "deny": [
       "Bash(git push origin main)",
