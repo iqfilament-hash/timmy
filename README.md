@@ -11,7 +11,7 @@ The pane shows:
 - **Overview**: project version (`package.json`), git branch, unpushed commits, changed files, the latest GitHub Actions run, recent commits, and a bar per milestone read from `CHECKLIST.md`
 - **Report**: every checklist item, done (`- [x]`), partly done (`- [~]`) or missing (`- [ ]`). Press an item to step it ✗ → ◐ → ✓
 - **To-do**: the `## To-do (owner)` section of `CHECKLIST.md`. Add, tick or remove tasks right in the pane
-- **Usage limits**: context window fill, 5-hour and weekly usage with time until reset
+- **Usage limits**: 5-hour and weekly usage with time until reset
 
 Timmy's moods:
 

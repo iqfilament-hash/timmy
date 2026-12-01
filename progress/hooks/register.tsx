@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Commit, Context, Item, ItemState, Limit, Mascot, Milestone, Mood, Snapshot, Tick, View } from '../types'
+import type { Commit, Item, ItemState, Limit, Mascot, Milestone, Mood, Snapshot, Tick, View } from '../types'
 import { cells, frame, svg, type Pose } from './sprite'
 
 const PANE = 'progress'
@@ -18,7 +18,6 @@ const tick = atom({ plugin: 'progress', key: 'tick' } as const, { n: 0, secs: 0 
 const view = atom({ plugin: 'progress', key: 'view' } as const, 'overview' as View, { shape: 'view-1' })
 const note = atom({ plugin: 'progress', key: 'note' } as const, '', { shape: 'note-1' })
 const limits = atom({ plugin: 'progress', key: 'limits' } as const, [] as Limit[], { shape: 'limits-1' })
-const context = atom({ plugin: 'progress', key: 'context' } as const, null as Context | null, { shape: 'context-1' })
 const helpers = atom({ plugin: 'progress', key: 'helpers' } as const, 0, { shape: 'helpers-1' })
 
 /** After a turn Timmy celebrates for a bit, then naps once you've been away a while. */
@@ -256,16 +255,6 @@ async function saveLimits($: EngineInterface, list: readonly Limit[]) {
   await update($, limits, cur => (sameLimits(cur, next) ? cur : next))
 }
 
-async function saveContext($: EngineInterface, c: { percent?: number; tokens?: number; window: number } | undefined) {
-  if (!c || c.percent === undefined) return
-  const next: Context = { percent: c.percent, tokens: c.tokens, window: c.window }
-  await update($, context, cur =>
-    cur && cur.percent === next.percent && cur.tokens === next.tokens && cur.window === next.window ? cur : next,
-  )
-}
-
-const kTokens = (t: number) => (t >= 1_000_000 ? `${(t / 1_000_000).toFixed(1)}M` : `${Math.round(t / 1000)}k`)
-
 // ---------- reading the project ----------
 let lastDeploy = ''
 let lastDeployAt = 0
@@ -391,7 +380,7 @@ export const register: Register = on => {
     }
     const readUsage = () =>
       void $.session.usage().then(
-        u => Promise.all([saveLimits($, u.rateLimits), saveContext($, u.context)]),
+        u => saveLimits($, u.rateLimits),
         () => undefined,
       )
     $.clock.every(60000, () => {
@@ -443,7 +432,6 @@ export const register: Register = on => {
 
   on('session.measure', async ($, e, next) => {
     await saveLimits($, e.rateLimits)
-    await saveContext($, e.context)
     return next(e)
   })
 
@@ -504,7 +492,6 @@ export const register: Register = on => {
     const fn = working ? t.n >> 2 : n >> 3
     const cols = Math.max(24, e.props.bodyColumns ?? 40)
     const lims = await read($, limits)
-    const ctx = await read($, context)
     const busy = await read($, helpers)
     const now = lims.length ? await $.clock.now() : 0
 
@@ -549,22 +536,9 @@ export const register: Register = on => {
     )
     // ----- usage limits -----
     const limW = Math.max(6, Math.min(16, cols - 30))
-    const ctxPct = ctx?.percent !== undefined ? Math.round(ctx.percent) : -1
-    const usage = (lims.length > 0 || ctxPct >= 0) && (
+    const usage = lims.length > 0 && (
       <Box flexDirection="column">
         <Text weight="bold">Usage limits</Text>
-        {ctx && ctxPct >= 0 && (
-          <Text key="lim-context" wrap="truncate-end">
-            <Text color={ctxPct >= 85 ? 'error' : ctxPct >= 60 ? 'warning' : 'success'}>{levelBar(ctxPct, limW)}</Text>{' '}
-            {`${ctxPct}%`.padStart(4)} Context
-            {ctx.tokens !== undefined && (
-              <Text dimColor>
-                {' '}
-                · {kTokens(ctx.tokens)} / {kTokens(ctx.window)}
-              </Text>
-            )}
-          </Text>
-        )}
         {lims.map(l => {
           const pct = Math.round(l.percentUsed)
           const color = pct >= 90 ? 'error' : pct >= 70 ? 'warning' : 'success'

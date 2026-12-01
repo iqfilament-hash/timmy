@@ -1,0 +1,27 @@
+# Project checklist
+
+## Milestone 1 — Timmy 0.1
+- [x] Progress pane beside the chat
+- [x] Checklist report and milestone bars
+- [x] Timmy sprite (16×16, PICO-8 palette)
+
+## Milestone 2 — Timmy 0.2
+- [x] Moods: working, done, worried, celebrating, napping
+- [x] Desktop notification for long turns
+- [x] Clickable report items (✗ → ◐ → ✓)
+- [x] Usage-limit bars (context bar removed)
+
+## Milestone 3 — README and release
+- [x] Poses screenshot in the README
+- [x] Clearer Z and worried brows
+- [~] Merge the readme-screenshots PR
+- [~] Install from GitHub works on a clean machine
+- [ ] Tag a release
+
+## To-do (owner)
+- [ ] Review and merge the readme-screenshots PR
+- [ ] Run `/plugin` to update and check the new poses show up
+
+## Log
+- 2026-12-01: Marketplace moved from local folder to github:iqfilament-hash/timmy
+- 2026-12-01: Clean install from github:iqfilament-hash/timmy into an empty config dir: marketplace add + install OK, progress 0.2.0 with all hook files; pane not yet seen in a live session there
