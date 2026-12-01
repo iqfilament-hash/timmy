@@ -16,7 +16,8 @@
 - [x] Clearer Z and worried brows
 - [x] Merge the readme-screenshots PR
 - [~] Install from GitHub works on a clean machine
-- [ ] Tag a release
+- [x] Tag a release (v0.2.1)
+- [x] Tests run on GitHub for every PR
 
 ## To-do (owner)
 - [x] Review and merge the readme-screenshots PR
